@@ -44,10 +44,10 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script>
 /* ---- Settings ---- */
-// Paste your Apps Script web app URL (ends in /exec). Or open this page with ?sheet=<url>.
 const SHEET_URL = new URLSearchParams(location.search).get("sheet") || "https://script.google.com/macros/s/AKfycbyo7o2yACAU8Eut6Wy1qZTGGxU5X7eH0QF3gOhnTSe-bKwIBDC7maSKYLCBpoHQVji2/exec";
 const REFRESH_MS = 3000;
-const X_MIN = 0, X_MAX = 4000;     // context length axis
+const X_MIN = 0, X_MAX = 4000; 
+const BASELINE_ACCURACY = 64;     // whole-document baseline, in %  // context length axis
 const Y_MIN = 0,   Y_MAX = 100;      // accuracy axis (percent)
 /* ------------------ */
 
@@ -59,12 +59,20 @@ let firstLoad = true;
 const chart = new Chart($("sc"), {
   type: "scatter",
   data: { datasets: [{ data: [], pointRadius: 8, pointHoverRadius: 11,
-                       backgroundColor: [], borderColor: "transparent" }] },
+                       backgroundColor: [], borderColor: "transparent" },
+                    {type: "line",
+  label: "Whole-document baseline (" + BASELINE_ACCURACY + "%)",
+  data: [{ x: X_MIN, y: BASELINE_ACCURACY }, { x: X_MAX, y: BASELINE_ACCURACY }],
+  borderColor: "#8a8984", borderWidth: 1.5, borderDash: [6, 4],
+  pointRadius: 0, pointHoverRadius: 0, fill: false,
+}], 
+        },
+  
   options: {
     responsive: true, maintainAspectRatio: false, animation: { duration: 250 },
     plugins: {
-      legend: { display: false },
-      tooltip: { callbacks: { label: c => {
+      legend: { display: true, labels: { filter: i => i.datasetIndex === 1 } },,
+      tooltip: { filter: (item) => item.dataset.type !== "line", callbacks: { label: c => {
         const p = c.raw; const who = p.name ? p.name + ": " : "";
         return who + p.x + " tokens, " + p.y + "%";
       } } }

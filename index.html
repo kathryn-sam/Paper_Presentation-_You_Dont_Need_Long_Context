@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Context length vs accuracy</title>
+<style>
+  :root { --bg:#fcfcfb; --ink:#0b0b0b; --muted:#6b6a65; --grid:#e1e0d9; --dot:#2a78d6; --new:#eb6834; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#151515; --ink:#f0efec; --muted:#a8a79f; --grid:#2c2c2a; --dot:#3987e5; --new:#d95926; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:system-ui,-apple-system,Segoe UI,sans-serif; }
+  .wrap { display:flex; flex-direction:column; height:100vh; padding:20px 28px; }
+  header { display:flex; justify-content:space-between; align-items:baseline; gap:16px; flex-wrap:wrap; }
+  h1 { font-size:28px; font-weight:500; margin:0; }
+  .count { font-size:28px; font-variant-numeric:tabular-nums; }
+  .count small { font-size:16px; color:var(--muted); margin-left:6px; }
+  .chart { flex:1; position:relative; min-height:300px; margin:12px 0 8px; }
+  footer { display:flex; justify-content:space-between; align-items:center; font-size:13px; color:var(--muted); gap:16px; flex-wrap:wrap; }
+  label { cursor:pointer; user-select:none; }
+  #status.err { color:#d03b3b; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Context length vs accuracy</h1>
+    <div class="count"><span id="n">0</span><small>points</small></div>
+  </header>
+  <div class="chart">
+    <canvas id="sc" role="img" aria-label="Live scatter plot of accuracy percent against context length in tokens, one point per student submission."></canvas>
+  </div>
+  <footer>
+    <span id="status">Connecting…</span>
+    <span>
+      <label><input type="checkbox" id="showTest"> show test points</label>
+      &nbsp;·&nbsp;
+      <label><input type="checkbox" id="pause"> pause updates</label>
+    </span>
+  </footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+/* ---- Settings ---- */
+// Paste your Apps Script web app URL (ends in /exec). Or open this page with ?sheet=<url>.
+const SHEET_URL = new URLSearchParams(location.search).get("sheet") || "https://script.google.com/macros/s/AKfycbyo7o2yACAU8Eut6Wy1qZTGGxU5X7eH0QF3gOhnTSe-bKwIBDC7maSKYLCBpoHQVji2/exec";
+const REFRESH_MS = 3000;
+const X_MIN = 0, X_MAX = 4000;     // context length axis
+const Y_MIN = 0,   Y_MAX = 100;      // accuracy axis (percent)
+/* ------------------ */
+
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const $ = id => document.getElementById(id);
+let seen = new Set();          // timestamps already drawn, so new points can be highlighted
+let firstLoad = true;
+
+const chart = new Chart($("sc"), {
+  type: "scatter",
+  data: { datasets: [{ data: [], pointRadius: 8, pointHoverRadius: 11,
+                       backgroundColor: [], borderColor: "transparent" }] },
+  options: {
+    responsive: true, maintainAspectRatio: false, animation: { duration: 250 },
+    plugins: {
+      legend: { display: false },
+      tooltip: { callbacks: { label: c => {
+        const p = c.raw; const who = p.name ? p.name + ": " : "";
+        return who + p.x + " tokens, " + p.y + "%";
+      } } }
+    },
+    scales: {
+      x: { min: X_MIN, max: X_MAX, title: { display: true, text: "Context length (tokens)", font: { size: 18 } } },
+      y: { min: Y_MIN, max: Y_MAX, title: { display: true, text: "Accuracy (%)", font: { size: 18 } } }
+    }
+  }
+});
+
+function applyTheme() {
+  const muted = css("--muted"), grid = css("--grid");
+  for (const a of ["x", "y"]) {
+    chart.options.scales[a].ticks = { color: muted, font: { size: 15 } };
+    chart.options.scales[a].title.color = muted;
+    chart.options.scales[a].grid = { color: grid };
+  }
+}
+applyTheme();
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { applyTheme(); chart.update(); });
+
+async function refresh() {
+  if ($("pause").checked) return;
+  try {
+    const url = SHEET_URL + (SHEET_URL.includes("?") ? "&" : "?") +
+                "include_test=" + ($("showTest").checked ? "1" : "0") + "&_=" + Date.now();
+    const res = await fetch(url);
+    const rows = (await res.json()).rows || [];
+    const pts = rows
+      .filter(r => isFinite(r.context_length) && isFinite(r.accuracy))
+      .map(r => ({ x: r.context_length, y: r.accuracy, name: r.name, id: String(r.timestamp) }));
+
+    const dot = css("--dot"), fresh = css("--new");
+    chart.data.datasets[0].data = pts;
+    // newly arrived points are orange for one refresh, then settle to blue
+    chart.data.datasets[0].backgroundColor = pts.map(p => (!firstLoad && !seen.has(p.id)) ? fresh : dot);
+    pts.forEach(p => seen.add(p.id));
+    firstLoad = false;
+
+    chart.update();
+    $("n").textContent = pts.length;
+    $("status").className = "";
+    $("status").textContent = "Updated " + new Date().toLocaleTimeString();
+  } catch (e) {
+    $("status").className = "err";
+    $("status").textContent = "Can't reach the Sheet. Check the URL and deployment settings.";
+  }
+}
+
+$("showTest").addEventListener("change", () => { seen = new Set(); firstLoad = true; refresh(); });
+refresh();
+setInterval(refresh, REFRESH_MS);
+</script>
+</body>
+</html>

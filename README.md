@@ -4,11 +4,9 @@
 
 ## 1. The problem: why long context matters
 
+A **token** is a unit of text, such as a word, part of a word, or punctuation. Models process tokens rather than words directly. An inference step is one invocation of the model. A context window is like working memory, but its advertised capacity does not guarantee that every piece of information is equally usable. RULER (Hsieh et al., 2024) tests effective context capacity, while Lost in the Middle (Liu et al., 2024) shows that relevant information can be harder to use when placed in the middle of a long input. Both resources are linked below.
+
 An LLM's context is the information available during an inference step, including instructions, task input, previous outputs and tool results. Its context window is the maximum token capacity of an invocation. A large window is a capacity, not necessarily a requirement for every task.
-
-During autoregressive decoding, conventional full attention compares a new query with previously cached keys and values. For a fixed model, the attention work per generated token grows approximately linearly with context length. The key-value (KV) cache avoids recomputing earlier keys and values, but storing and accessing them still consumes memory and bandwidth. This is not a claim that every component of inference scales linearly.
-
-The paper's H100 serving experiments report that generating output at a 256K rather than 16K configured window costs 3.6 times as much for GLM 5.2, 5.6 times for Kimi K2.6 and 7 times for Qwen 3 Coder Next. These are deployment-specific estimates derived from measured decode throughput, not universal API prices (Figures 1 and 4).
 
 The authors distinguish two sources of long context:
 
@@ -63,8 +61,6 @@ This converts a long-input task into a long-horizon task involving sequential re
 - Token spend: aggregate uncached input, cached input and generated output tokens across model calls.
 
 These are different measures. A low peak does not imply low total token spend. Restarting may increase uncached inputs and state-generation outputs while reducing cached history.
-
-Appendix B estimates optimized retail cost by multiplying the standard output price by a context-dependent factor. For window W between 16K and the reference maximum Wmax, the factor is `0.20 + 0.80 * (W - 16K)/(Wmax - 16K)`; below 16K it is clamped to 0.20. The reference maximum is 200K for Opus and 272K for GPT. The factor is based on the rounded average of measured open-weight model cost ratios. Input and cached-input prices preserve the paper's assumed pricing ratios. Total estimated cost sums each token category times its adjusted price. This is a hypothetical pricing model, not a measured discount on closed-model API bills.
 
 ## 3. Experimental design
 
@@ -156,15 +152,11 @@ The following is an independent critique, rather than a report of additional exp
 
 **Overall assessment:** The evidence supports short active contexts as a promising design choice for many tool-enabled tasks, not the elimination of long-context capacity in every setting. An adaptive strategy that combines compaction, external memory and occasional longer contexts is a plausible extension worth testing.
 
-## 7. Check your understanding
+## 7. Conclusion
 
-1. Why can a long-input task be treated as a long-horizon task? Because selective reading turns document access into sequential environment actions.
-2. What distinguishes EoCC from SAC? EoCC compacts at a token threshold; SAC updates state after each environment action.
-3. Does a 7× decode throughput improvement imply a 7× cheaper end-to-end workflow? No; prefill, retrieval, state updates, caching and pricing also matter.
-4. What would you preserve when compacting a debugging session? The original issue, completion criteria, relevant files, confirmed findings, attempted fixes, test results and next steps.
-5. How would you test the critique? Compare full history, selective reading alone, compaction alone where feasible, and both combined, controlling model, tasks and action budgets. Measure accuracy, peak context, token spend, actual cost and wall-clock latency; repeat runs and report uncertainty.
+The paper demonstrates that frequent compaction and selective input reading can often preserve task performance while reducing the amount of information held in active context. Single-action compaction further suggests that a compact semantic state can support sequential agent workflows. These findings motivate research into context management and model post-training rather than simply expanding context windows. However, the results do not establish that long contexts are unnecessary for every task or model, and the projected cost savings depend on serving and pricing assumptions.
 
-## 8. References and further reading
+## 8. References
 
 ### Primary paper
 
@@ -177,6 +169,3 @@ Belcak, P., Muralidharan, S., Jiang, J., Fu, Y., Byeon, W., Ye, H., Angilly, R.,
 3. SWE-agent Team. (2025). *mini-swe-agent: The minimal AI software engineering agent* [Software]. https://github.com/swe-agent/mini-swe-agent — Provides an implementation-oriented resource for understanding how a minimal agent harness coordinates model calls and environment actions.
 4. Hsieh, C.-P., Sun, S., Kriman, S., Acharya, S., Rekesh, D., Jia, F., Zhang, Y., & Ginsburg, B. (2024). *RULER: What's the real context size of your long-context language models?* arXiv:2404.06654. https://arxiv.org/abs/2404.06654 — Helps readers distinguish advertised context capacity from effective retrieval and reasoning ability.
 5. Gu, A., & Dao, T. (2024). *Mamba: Linear-time sequence modeling with selective state spaces*. https://arxiv.org/abs/2312.00752 — Provides background on neural state-space models and helps clarify how they differ from the paper's proposed natural-language semantic state.
-
----
-Source note: All reported experimental numbers are transcribed from the supplied paper, with section, figure or table locators above. Additional references are selected from its bibliography; external links were not independently checked. Examples and critique are educational interpretations. This repository is a reading guide, not a reproduction of the experiments or an official author repository.

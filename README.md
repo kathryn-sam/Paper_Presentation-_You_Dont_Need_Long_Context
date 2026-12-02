@@ -1,9 +1,5 @@
 # Paper Presentation- You Don't Need Long Context
 
-# You Don't Need Long Context: A Learning Guide
-
-A paper-based introduction to efficient context management in large language model (LLM) agents. No API key, GPU, or prior reading of the paper is required. Basic familiarity with LLMs is helpful.
-
 **Central takeaway:** A task may require access to a large amount of information without requiring all that information to remain in the model's active context simultaneously.
 
 ## 1. The problem: why long context matters
